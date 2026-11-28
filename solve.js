@@ -48,8 +48,9 @@ function emit(op, line) {
   return op + line + "\n%\n";
 }
 
-// Turn a run list (0 keep, 1 delete, 2 insert) into the patch document.
-function buildPatch(oldLines, newLines, runs) {
+// Turn a run list (flat Int32Array of kind,count pairs: 0 keep, 1 delete,
+// 2 insert) into the patch document.
+function buildPatch(oldLines, newLines, flat, nRuns) {
   const oldCount = oldLines.length;
   const newCount = newLines.length;
   const edits = [];
@@ -57,10 +58,12 @@ function buildPatch(oldLines, newLines, runs) {
   let newPos = 0;
   let removed = 0;
   let added = 0;
-  for (const run of runs) {
-    if (run.kind === 0) {
-      oldPos += run.count;
-      newPos += run.count;
+  for (let i = 0; i < nRuns; i++) {
+    const kind = flat[2 * i];
+    const count = flat[2 * i + 1];
+    if (kind === 0) {
+      oldPos += count;
+      newPos += count;
       continue;
     }
     let edit = edits.length ? edits[edits.length - 1] : undefined;
@@ -72,14 +75,14 @@ function buildPatch(oldLines, newLines, runs) {
       edit = { oldPos, newPos, removed: 0, added: 0 };
       edits.push(edit);
     }
-    if (run.kind === 1) {
-      edit.removed += run.count;
-      oldPos += run.count;
-      removed += run.count;
+    if (kind === 1) {
+      edit.removed += count;
+      oldPos += count;
+      removed += count;
     } else {
-      edit.added += run.count;
-      newPos += run.count;
-      added += run.count;
+      edit.added += count;
+      newPos += count;
+      added += count;
     }
   }
   const hunks = [];
@@ -149,12 +152,9 @@ function runWasm(w, oldText, newText, band) {
   );
   if (nRuns < 0) return null;
   const flat = new Int32Array(w.memory.buffer, runsPtr, nRuns * 2);
-  const runs = [];
-  for (let i = 0; i < nRuns; i++)
-    runs.push({ kind: flat[2 * i], count: flat[2 * i + 1] });
   const oldLines = splitLines(oldText);
   const newLines = splitLines(newText);
-  return buildPatch(oldLines, newLines, runs);
+  return buildPatch(oldLines, newLines, flat, nRuns);
 }
 
 function solveCase(w, oldText, newText) {
